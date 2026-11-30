@@ -1,0 +1,24 @@
+# Optional local MongoDB (production uses MongoDB Atlas).
+services:
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - krishimitra_mongo_data:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: krishimitra
+
+  # Optional local PostgreSQL — production uses Neon (see backend/.env.example).
+  # postgres:
+  #   image: postgres:16-alpine
+  #   ports:
+  #     - "5432:5432"
+  #   environment:
+  #     POSTGRES_USER: krishimitra
+  #     POSTGRES_PASSWORD: krishimitra_dev
+  #     POSTGRES_DB: krishimitra
+
+volumes:
+  krishimitra_mongo_data:

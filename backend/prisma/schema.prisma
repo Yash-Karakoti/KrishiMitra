@@ -1,0 +1,116 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// Auth credentials live in PostgreSQL; farmer profile fields live in MongoDB.
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model SoilTypeReference {
+  id                   String  @id @default(uuid())
+  code                 String  @unique
+  name                 String
+  description          String
+  phMin                Float
+  phMax                Float
+  organicMatterTypical Float
+}
+
+model FertilizerProduct {
+  id                 String @id @default(uuid())
+  code               String @unique
+  name               String
+  npkRatio           String
+  unit               String
+  pricePerUnit       Float
+  applicationNotes   String
+}
+
+/// Static regional soil/land hints (Bhuvan has WMS only — no point-query REST API).
+model SoilRegionReference {
+  id                     String  @id @default(uuid())
+  state                  String
+  district               String  @default("")
+  soilTypeCode           String
+  typicalPh              Float
+  typicalOrganicMatter   Float
+  landUseNotes           String
+  source                 String  @default("static-reference")
+  @@unique([state, district])
+}
+
+model CropReference {
+  id              String   @id @default(uuid())
+  code            String   @unique
+  name            String
+  nameHindi       String
+  season          String
+  durationDays    Int
+  waterRequirement String
+  soilTypes       String[]
+  tempMin         Float
+  tempMax         Float
+  yieldKgPerAcre  Float
+  mspPerQuintal   Float
+  sowingStartMonth Int
+  sowingEndMonth   Int
+  sowingStartDay   Int      @default(1)
+  sowingEndDay     Int      @default(28)
+}
+
+/// Cached Agmarknet (data.gov.in) mandi rows — history used for 7-day trends.
+model MandiPriceCache {
+  id          String   @id @default(uuid())
+  commodity   String
+  state       String
+  district    String   @default("")
+  market      String   @default("")
+  modalPrice  Float
+  minPrice    Float?
+  maxPrice    Float?
+  unit        String   @default("quintal")
+  arrivalDate DateTime
+  fetchedAt   DateTime @default(now())
+  source      String   @default("agmarknet-data-gov-in")
+
+  @@index([state, commodity, arrivalDate])
+  @@index([state, commodity, fetchedAt])
+}
+
+model GovernmentScheme {
+  id                 String @id @default(uuid())
+  code               String @unique
+  name               String
+  nameHindi          String
+  description        String
+  eligibility        String[]
+  benefits           String[]
+  applicationProcess String[]
+  contactInfo        String
+}
+
+model CropCalendarEntry {
+  id            String @id @default(uuid())
+  cropCode      String
+  season        String
+  monthDay      String
+  title         String
+  titleHindi    String
+  description   String
+  taskType      String
+  priority      String
+  sortOrder     Int    @default(0)
+
+  @@index([cropCode, season])
+}
