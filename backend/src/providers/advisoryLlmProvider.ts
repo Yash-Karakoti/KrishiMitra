@@ -1,5 +1,6 @@
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
+import { geminiGenerateContent } from './geminiClient.js';
 
 export type AdvisoryLanguage = 'en' | 'hi' | 'pa' | 'regional';
 
@@ -21,11 +22,31 @@ async function callGroq(system: string, userContent: string): Promise<string> {
     throw new AppError('GROQ_API_KEY not configured', 503);
   }
 
-  const models = [
-    env.GROQ_MODEL ?? 'llama-3.1-8b-instant',
+  /** @see https://console.groq.com/docs/deprecations */
+  const retiredGroq = new Set([
     'llama-3.1-8b-instant',
+    'llama-3.1-70b-versatile',
+    'llama-3.3-70b-versatile',
     'mixtral-8x7b-32768',
+  ]);
+  const groqCandidates = [
+    'openai/gpt-oss-120b',
+    'qwen/qwen3.8-27b',
+    'openai/gpt-oss-20b',
   ];
+  const models = [
+    ...new Set(
+      [
+        env.GROQ_MODEL && !retiredGroq.has(env.GROQ_MODEL) ? env.GROQ_MODEL : undefined,
+        ...groqCandidates,
+      ].filter((m): m is string => !!m)
+    ),
+  ];
+  if (env.GROQ_MODEL && retiredGroq.has(env.GROQ_MODEL)) {
+    console.warn(
+      `GROQ_MODEL=${env.GROQ_MODEL} is decommissioned; trying ${models[0] ?? groqCandidates[0]}`
+    );
+  }
 
   let lastErr: unknown;
   for (const model of models) {
@@ -62,23 +83,12 @@ async function callGroq(system: string, userContent: string): Promise<string> {
 }
 
 async function callGeminiText(system: string, userContent: string): Promise<string> {
-  if (!env.GEMINI_API_KEY) {
-    throw new AppError('GEMINI_API_KEY not configured', 503);
-  }
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${env.GEMINI_API_KEY}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: `${system}\n\nUser query: ${userContent}` }] }],
-      generationConfig: { temperature: 0.6, maxOutputTokens: 512 },
-    }),
+  const { text } = await geminiGenerateContent({
+    parts: [{ text: `${system}\n\nUser query: ${userContent}` }],
+    generationConfig: { temperature: 0.6, maxOutputTokens: 512 },
+    modelPreference: 'text',
   });
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-  const data = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-  };
-  return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+  return text;
 }
 
 export async function generateAdvisory(
@@ -86,17 +96,26 @@ export async function generateAdvisory(
   userContent: string
 ): Promise<{ reply: string; provider: string }> {
   const system = buildSystemPrompt(language);
+  let groqFailure: string | undefined;
   if (env.GROQ_API_KEY) {
     try {
       const reply = await callGroq(system, userContent);
       return { reply, provider: 'groq' };
-    } catch {
-      // fall through to Gemini
+    } catch (err) {
+      groqFailure = err instanceof Error ? err.message : String(err);
+      console.warn('Groq advisory failed, falling back to Gemini:', groqFailure);
     }
   }
-  const reply = await callGeminiText(system, userContent);
-  if (!reply) {
-    throw new AppError('No advisory response from configured LLM providers', 502);
+  try {
+    const reply = await callGeminiText(system, userContent);
+    if (!reply) {
+      throw new AppError('Gemini returned an empty advisory response', 502);
+    }
+    return { reply, provider: 'gemini' };
+  } catch (err) {
+    const geminiMsg = err instanceof Error ? err.message : String(err);
+    const parts = [geminiMsg];
+    if (groqFailure) parts.push(`Groq: ${groqFailure}`);
+    throw new AppError(parts.join(' | '), err instanceof AppError ? err.statusCode : 502);
   }
-  return { reply, provider: 'gemini' };
 }

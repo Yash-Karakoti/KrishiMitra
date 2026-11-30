@@ -40,6 +40,7 @@ const envSchema = z
     GROQ_API_KEY: z.string().optional(),
     GROQ_MODEL: z.string().optional(),
     GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().optional(),
   })
   .transform((data) => ({
     ...data,
@@ -51,6 +52,7 @@ const envSchema = z
     JWT_SECRET: cleanEnvString(data.JWT_SECRET) ?? data.JWT_SECRET,
     GROQ_API_KEY: cleanEnvString(data.GROQ_API_KEY),
     GEMINI_API_KEY: cleanEnvString(data.GEMINI_API_KEY),
+    GEMINI_MODEL: cleanEnvString(data.GEMINI_MODEL),
   }));
 
 export type Env = z.infer<typeof envSchema>;

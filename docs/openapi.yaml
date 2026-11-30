@@ -1,0 +1,453 @@
+openapi: 3.0.3
+info:
+  title: KrishiMitra API
+  description: |
+    Crop advisory REST API for Smart India Hackathon 2025.
+    Import this file into Postman (Import → OpenAPI 3.0).
+    Base URL in dev: http://localhost:3001
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3001
+    description: Local development
+
+tags:
+  - name: Health
+  - name: Auth
+  - name: Profile
+  - name: Weather
+  - name: Soil
+  - name: Crops
+  - name: Market
+  - name: Pest
+  - name: Advisory
+  - name: Calendar
+  - name: Schemes
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+    SoilData:
+      type: object
+      required: [type, ph, organicMatter, nutrients, moisture]
+      properties:
+        type:
+          type: string
+          enum: [clay, sandy, loamy, silty]
+        ph:
+          type: number
+        organicMatter:
+          type: number
+        nutrients:
+          type: object
+          properties:
+            nitrogen: { type: number }
+            phosphorus: { type: number }
+            potassium: { type: number }
+        moisture:
+          type: number
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness (process up, no DB check)
+      responses:
+        '200':
+          description: OK
+
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Readiness (MongoDB + PostgreSQL)
+      responses:
+        '200':
+          description: All dependencies up
+        '503':
+          description: Degraded
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register farmer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, password, confirmPassword, location, farmSize, experience, language]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                password: { type: string, minLength: 6 }
+                confirmPassword: { type: string }
+                farmSize: { type: number }
+                experience: { type: number }
+                language:
+                  type: string
+                  enum: [en, hi, pa, regional]
+                location:
+                  type: object
+                  properties:
+                    state: { type: string }
+                    district: { type: string }
+                    village: { type: string }
+                    coordinates:
+                      type: object
+                      properties:
+                        lat: { type: number }
+                        lng: { type: number }
+      responses:
+        '201':
+          description: User created
+        '400':
+          description: Validation error
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Returns token and user
+        '401':
+          description: Invalid credentials
+
+  /api/auth/account:
+    delete:
+      tags: [Auth]
+      security: [{ BearerAuth: [] }]
+      summary: Delete account
+      responses:
+        '200':
+          description: Deleted
+        '401':
+          description: Unauthorized
+
+  /api/profile:
+    get:
+      tags: [Profile]
+      security: [{ BearerAuth: [] }]
+      summary: Get farmer profile
+      responses:
+        '200':
+          description: Profile document
+        '401':
+          description: Unauthorized
+    put:
+      tags: [Profile]
+      security: [{ BearerAuth: [] }]
+      summary: Update farmer profile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                phone: { type: string }
+                farmSize: { type: number }
+                experience: { type: number }
+                language:
+                  type: string
+                  enum: [en, hi, pa, regional]
+                soil:
+                  $ref: '#/components/schemas/SoilData'
+      responses:
+        '200':
+          description: Updated profile
+
+  /api/weather/forecast:
+    get:
+      tags: [Weather]
+      summary: Current weather and 7-day forecast (OpenWeatherMap)
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lng
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200':
+          description: Forecast payload with meta.provider openweathermap
+        '503':
+          description: OPENWEATHER_API_KEY missing
+
+  /api/weather/alerts:
+    get:
+      tags: [Weather]
+      summary: Weather alerts and irrigation heuristics
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lng
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200':
+          description: alerts, irrigationRecommendations, meta
+
+  /api/soil/analyze:
+    post:
+      tags: [Soil]
+      summary: Soil health score
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SoilData'
+      responses:
+        '200':
+          description: analysis with healthStatus
+
+  /api/soil/fertilizer:
+    post:
+      tags: [Soil]
+      summary: Fertilizer plan from seeded products
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [soil, cropType, farmSize]
+              properties:
+                soil:
+                  $ref: '#/components/schemas/SoilData'
+                cropType: { type: string }
+                farmSize: { type: number }
+      responses:
+        '200':
+          description: recommendations list
+
+  /api/soil/location:
+    get:
+      tags: [Soil]
+      summary: Regional soil hints (Bhuvan static-reference)
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lng
+          in: query
+          required: true
+          schema: { type: number }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+        - name: district
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: regional reference with source static-reference
+
+  /api/crops/recommend:
+    post:
+      tags: [Crops]
+      summary: Weighted crop recommendations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [soil, weather, farmSize]
+              properties:
+                soil:
+                  $ref: '#/components/schemas/SoilData'
+                weather:
+                  type: object
+                  properties:
+                    temperature: { type: number }
+                    rainfall: { type: number }
+                farmSize: { type: number }
+                season:
+                  type: string
+                  enum: [kharif, rabi, zaid]
+                minScore:
+                  type: number
+      responses:
+        '200':
+          description: recommendations array with scoreBreakdown
+
+  /api/market/prices:
+    get:
+      tags: [Market]
+      summary: Mandi prices (Agmarknet / data.gov.in)
+      parameters:
+        - name: state
+          in: query
+          schema: { type: string }
+        - name: commodity
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 200 }
+      responses:
+        '200':
+          description: prices + meta.provider, cachedOnly
+
+  /api/market/trends:
+    get:
+      tags: [Market]
+      summary: 7-day modal price trend
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+        - name: commodity
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: trend series
+
+  /api/market/alerts:
+    get:
+      tags: [Market]
+      summary: Price trend and MSP alerts
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+        - name: commodity
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: alerts list
+
+  /api/pest/detect:
+    post:
+      tags: [Pest]
+      security: [{ BearerAuth: [] }]
+      summary: Image pest/disease detection (Gemini vision)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                cropType:
+                  type: string
+      responses:
+        '201':
+          description: Detection record with modelReportedConfidence
+        '400':
+          description: Invalid file
+        '401':
+          description: Unauthorized
+        '503':
+          description: GEMINI_API_KEY not configured
+
+  /api/pest/history:
+    get:
+      tags: [Pest]
+      security: [{ BearerAuth: [] }]
+      summary: Detection history for logged-in farmer
+      responses:
+        '200':
+          description: history array
+        '401':
+          description: Unauthorized
+
+  /api/advisory/chat:
+    post:
+      tags: [Advisory]
+      security: [{ BearerAuth: [] }]
+      summary: Multilingual crop advisory (Groq, Gemini fallback)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, maxLength: 2000 }
+                language:
+                  type: string
+                  enum: [en, hi, pa, regional]
+                  default: en
+                context:
+                  type: object
+                  properties:
+                    location: { type: object }
+                    weather: { type: object }
+                    soil:
+                      $ref: '#/components/schemas/SoilData'
+      responses:
+        '200':
+          description: reply, provider, language
+        '401':
+          description: Unauthorized
+        '503':
+          description: LLM keys missing
+
+  /api/calendar:
+    get:
+      tags: [Calendar]
+      summary: Crop calendar tasks (PostgreSQL seed)
+      parameters:
+        - name: crop
+          in: query
+          required: true
+          schema: { type: string }
+        - name: season
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [kharif, rabi, zaid, all]
+      responses:
+        '200':
+          description: entries array
+        '400':
+          description: Missing query params
+
+  /api/schemes:
+    get:
+      tags: [Schemes]
+      summary: Government schemes (PostgreSQL seed)
+      responses:
+        '200':
+          description: schemes array with source postgresql-reference
