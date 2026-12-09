@@ -10,6 +10,9 @@ import routes from './routes/index.js';
 export function createApp() {
   const app = express();
 
+  // Render (and other reverse proxies) set X-Forwarded-For; required for rate-limit + HTTPS.
+  app.set('trust proxy', 1);
+
   app.use(helmet());
   app.use(
     cors({

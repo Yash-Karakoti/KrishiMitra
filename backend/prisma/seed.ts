@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { CROP_SEED_ROWS } from './cropSeedData.js';
+import { MANDI_REFERENCE_ROWS } from '../src/reference/mandiReferenceData.js';
 
 const prisma = new PrismaClient();
 
@@ -270,6 +271,13 @@ async function main() {
 
   await prisma.cropCalendarEntry.deleteMany({});
   await prisma.cropCalendarEntry.createMany({ data: calendarRows });
+
+  const mandiCount = await prisma.mandiPriceCache.count();
+  if (mandiCount === 0) {
+    await prisma.mandiPriceCache.createMany({
+      data: MANDI_REFERENCE_ROWS.map((r) => ({ ...r })),
+    });
+  }
 }
 
 main()

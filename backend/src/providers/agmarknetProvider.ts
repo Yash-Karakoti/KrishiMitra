@@ -1,3 +1,4 @@
+import { MANDI_REFERENCE_ROWS } from '../reference/mandiReferenceData.js';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 import { prisma } from '../config/prisma.js';
@@ -34,14 +35,7 @@ export async function fetchAgmarknetPrices(
   commodity?: string
 ): Promise<{ rows: MandiPriceRow[]; source: string; cachedOnly: boolean }> {
   if (!env.DATA_GOV_IN_API_KEY) {
-    const cached = await readLatestFromCache(state, commodity, limit);
-    if (cached.length === 0) {
-      throw new AppError(
-        'DATA_GOV_IN_API_KEY is not configured and no cached mandi prices exist',
-        503
-      );
-    }
-    return { rows: cached, source: 'agmarknet-data-gov-in', cachedOnly: true };
+    return fallbackMandiPrices(state, commodity, limit, 'DATA_GOV_IN_API_KEY is not configured');
   }
 
   const base =
@@ -55,51 +49,102 @@ export async function fetchAgmarknetPrices(
   if (state && state !== 'all') url.searchParams.set('filters[state]', state);
   if (commodity) url.searchParams.set('filters[commodity]', commodity);
 
-  const resp = await fetch(url.toString());
-  if (!resp.ok) {
-    const cached = await readLatestFromCache(state, commodity, limit);
-    if (cached.length > 0) {
-      return { rows: cached, source: 'agmarknet-data-gov-in', cachedOnly: true };
+  try {
+    const resp = await fetch(url.toString(), { signal: AbortSignal.timeout(15_000) });
+    if (!resp.ok) {
+      return fallbackMandiPrices(state, commodity, limit, `Agmarknet HTTP ${resp.status}`);
     }
-    throw new AppError(`Agmarknet API error: HTTP ${resp.status}`, 502);
+
+    const data = (await resp.json()) as { records?: Record<string, unknown>[] };
+    const records = Array.isArray(data.records) ? data.records : [];
+    if (records.length === 0) {
+      return fallbackMandiPrices(state, commodity, limit, 'Agmarknet returned no records');
+    }
+
+    const rows: MandiPriceRow[] = records.map((r) => {
+      const modal = Number(r.modal_price);
+      const min = Number(r.min_price);
+      const max = Number(r.max_price);
+      const modalPrice =
+        isFinite(modal) && modal > 0
+          ? modal
+          : isFinite(min) && isFinite(max)
+            ? (min + max) / 2
+            : 0;
+
+      return {
+        commodity: String(r.commodity ?? 'Unknown'),
+        state: String(r.state ?? ''),
+        district: String(r.district ?? ''),
+        market: String(r.market ?? ''),
+        modalPrice,
+        minPrice: isFinite(min) ? min : undefined,
+        maxPrice: isFinite(max) ? max : undefined,
+        unit: 'quintal',
+        arrivalDate: parseIndianDate(String(r.arrival_date ?? '')),
+      };
+    });
+
+    try {
+      await persistMandiRows(rows);
+    } catch (err) {
+      console.warn('Mandi cache write failed (serving live Agmarknet rows):', err);
+    }
+    return { rows, source: 'agmarknet-data-gov-in', cachedOnly: false };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : 'Agmarknet fetch failed';
+    console.warn('Agmarknet upstream error:', reason);
+    return fallbackMandiPrices(state, commodity, limit, reason);
+  }
+}
+
+async function fallbackMandiPrices(
+  state: string | undefined,
+  commodity: string | undefined,
+  limit: number,
+  reason: string
+): Promise<{ rows: MandiPriceRow[]; source: string; cachedOnly: boolean }> {
+  const cached = await readLatestFromCache(state, commodity, limit);
+  if (cached.length > 0) {
+    return { rows: cached, source: 'agmarknet-data-gov-in', cachedOnly: true };
   }
 
-  const data = (await resp.json()) as { records?: Record<string, unknown>[] };
-  const records = Array.isArray(data.records) ? data.records : [];
-  if (records.length === 0) {
-    const cached = await readLatestFromCache(state, commodity, limit);
-    if (cached.length > 0) {
-      return { rows: cached, source: 'agmarknet-data-gov-in', cachedOnly: true };
-    }
-    throw new AppError('Agmarknet returned no records for this query', 404);
+  const reference = filterStaticReference(state, commodity, limit);
+  if (reference.length > 0) {
+    console.warn(`Mandi fallback (static-reference): ${reason}`);
+    return { rows: reference, source: 'static-reference', cachedOnly: true };
   }
 
-  const rows: MandiPriceRow[] = records.map((r) => {
-    const modal = Number(r.modal_price);
-    const min = Number(r.min_price);
-    const max = Number(r.max_price);
-    const modalPrice =
-      isFinite(modal) && modal > 0
-        ? modal
-        : isFinite(min) && isFinite(max)
-          ? (min + max) / 2
-          : 0;
+  throw new AppError(
+    `Mandi prices unavailable (${reason}). No cache or reference rows for this filter.`,
+    503
+  );
+}
 
-    return {
-      commodity: String(r.commodity ?? 'Unknown'),
-      state: String(r.state ?? ''),
-      district: String(r.district ?? ''),
-      market: String(r.market ?? ''),
-      modalPrice,
-      minPrice: isFinite(min) ? min : undefined,
-      maxPrice: isFinite(max) ? max : undefined,
-      unit: 'quintal',
-      arrivalDate: parseIndianDate(String(r.arrival_date ?? '')),
-    };
-  });
+function filterStaticReference(
+  state?: string,
+  commodity?: string,
+  limit = 100
+): MandiPriceRow[] {
+  let rows: MandiPriceRow[] = MANDI_REFERENCE_ROWS.map((r) => ({
+    commodity: r.commodity,
+    state: r.state,
+    district: r.district,
+    market: r.market,
+    modalPrice: r.modalPrice,
+    minPrice: r.minPrice ?? undefined,
+    maxPrice: r.maxPrice ?? undefined,
+    unit: r.unit,
+    arrivalDate: r.arrivalDate,
+  }));
 
-  await persistMandiRows(rows);
-  return { rows, source: 'agmarknet-data-gov-in', cachedOnly: false };
+  if (state && state !== 'all') {
+    rows = rows.filter((r) => r.state.toLowerCase() === state.toLowerCase());
+  }
+  if (commodity) {
+    rows = rows.filter((r) => r.commodity.toLowerCase() === commodity.toLowerCase());
+  }
+  return rows.slice(0, limit);
 }
 
 async function persistMandiRows(rows: MandiPriceRow[]): Promise<void> {
