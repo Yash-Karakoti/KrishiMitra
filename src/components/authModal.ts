@@ -118,13 +118,13 @@ export class AuthModal {
         <div class="form-row">
           <div class="form-group">
             <label for="registerPassword">${i18n.translate('auth.password')} *</label>
-            <input type="password" id="registerPassword" name="password" required 
+            <input type="password" id="registerPassword" name="password" required minlength="6"
                    placeholder="${i18n.translate('ui.minCharacters')}">
           </div>
           
           <div class="form-group">
             <label for="confirmPassword">${i18n.translate('auth.confirmPassword')} *</label>
-            <input type="password" id="confirmPassword" name="confirmPassword" required 
+            <input type="password" id="confirmPassword" name="confirmPassword" required minlength="6"
                    placeholder="${i18n.translate('ui.confirmPasswordPlaceholder')}">
           </div>
         </div>
@@ -309,22 +309,50 @@ export class AuthModal {
 
   private async handleRegister(form: HTMLFormElement): Promise<void> {
     const formData = new FormData(form);
-    
+
+    const phone = String(formData.get('phone') ?? '').replace(/\D/g, '');
+    const password = String(formData.get('password') ?? '');
+    const confirmPassword = String(formData.get('confirmPassword') ?? '');
+    const farmSize = Number(formData.get('farmSize'));
+    const experience = Number(formData.get('experience'));
+    const language = formData.get('language') as RegisterData['language'];
+
+    if (phone.length !== 10) {
+      this.showErrorMessage('Mobile number must be exactly 10 digits.');
+      return;
+    }
+    if (password.length < 6) {
+      this.showErrorMessage('Password must be at least 6 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      this.showErrorMessage('Passwords do not match.');
+      return;
+    }
+    if (!Number.isFinite(farmSize) || farmSize <= 0) {
+      this.showErrorMessage('Enter a valid farm size in acres.');
+      return;
+    }
+    if (!Number.isFinite(experience) || experience < 0) {
+      this.showErrorMessage('Enter valid farming experience in years.');
+      return;
+    }
+
     const registerData: RegisterData = {
-      name: formData.get('name') as string,
-      email: formData.get('email') as string,
-      phone: formData.get('phone') as string,
-      password: formData.get('password') as string,
-      confirmPassword: formData.get('confirmPassword') as string,
+      name: String(formData.get('name') ?? '').trim(),
+      email: String(formData.get('email') ?? '').trim(),
+      phone,
+      password,
+      confirmPassword,
       location: {
-        state: formData.get('state') as string,
-        district: formData.get('district') as string,
-        village: formData.get('village') as string,
-        coordinates: { lat: 0, lng: 0 } // Will be updated with actual coordinates
+        state: String(formData.get('state') ?? ''),
+        district: String(formData.get('district') ?? ''),
+        village: String(formData.get('village') ?? ''),
+        coordinates: { lat: 0, lng: 0 },
       },
-      farmSize: parseFloat(formData.get('farmSize') as string),
-      experience: parseInt(formData.get('experience') as string),
-    language: formData.get('language') as 'en' | 'hi' | 'regional'
+      farmSize,
+      experience,
+      language,
     };
 
     const submitBtn = form.querySelector('button[type="submit"]') as HTMLButtonElement;

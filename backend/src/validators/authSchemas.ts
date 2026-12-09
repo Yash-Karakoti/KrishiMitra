@@ -20,8 +20,9 @@ export const registerSchema = z
     password: z.string().min(6),
     confirmPassword: z.string().min(6),
     location: locationSchema,
-    farmSize: z.number().positive(),
-    experience: z.number().min(0),
+    // coerce: JSON/Form clients sometimes send numeric fields as strings
+    farmSize: z.coerce.number().positive(),
+    experience: z.coerce.number().min(0),
     language: z.enum(['en', 'hi', 'pa', 'regional']),
   })
   .refine((data) => data.password === data.confirmPassword, {

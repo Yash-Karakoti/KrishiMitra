@@ -26,7 +26,13 @@ export function errorHandler(
   }
 
   if (err instanceof ZodError) {
-    const message = err.errors.map((e) => e.message).join('; ') || 'Validation failed';
+    const message =
+      err.errors
+        .map((e) => {
+          const field = e.path.length ? e.path.join('.') : 'input';
+          return `${field}: ${e.message}`;
+        })
+        .join('; ') || 'Validation failed';
     res.status(400).json({ message });
     return;
   }
