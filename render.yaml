@@ -1,6 +1,24 @@
-# KrishiMitra backend on Render (Blueprint / IaC reference).
-# If the service was created in the Dashboard, mirror these settings there.
+# KrishiMitra on Render (Blueprint / IaC reference).
+# Dashboard-created services: mirror these settings manually or sync via Blueprint.
 services:
+  - type: web
+    name: KrishiMitra-frontend
+    runtime: static
+    rootDir: .
+    region: oregon
+    plan: free
+    branch: main
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NPM_CONFIG_PRODUCTION
+        value: "false"
+      - key: VITE_API_URL
+        value: https://krishimitra-xbsr.onrender.com
   - type: web
     name: KrishiMitra
     runtime: node
