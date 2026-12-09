@@ -83,7 +83,7 @@ API responses include `meta.provider`, `source`, or `cachedOnly` where applicabl
 KrishiMitra-main/
   src/                 # Vite frontend (KrishiMitraApp, services)
   backend/             # Express API, Prisma, Mongoose
-  docs/                # OpenAPI, interview notes, screenshot placeholders
+  docs/                # OpenAPI, interview notes
   docker-compose.yml   # Optional local Mongo (Atlas preferred)
 ```
 
@@ -145,28 +145,9 @@ Optional auth E2E (needs reachable DBs): `INTEGRATION_TEST=true npm test` in `ba
 
 More detail: [`backend/README.md`](backend/README.md).
 
-## Screenshots (add before demo / README publish)
-
-Place PNGs under `docs/screenshots/` and embed here when ready:
-
-| File | Screen |
-|------|--------|
-| `docs/screenshots/01-dashboard.png` | Dashboard — weather, recommendations |
-| `docs/screenshots/02-crop-recommend.png` | Crop recommendation scores |
-| `docs/screenshots/03-market.png` | Mandi prices & trends |
-| `docs/screenshots/04-soil.png` | Soil analysis |
-| `docs/screenshots/05-pest-detect.png` | Pest detection result |
-| `docs/screenshots/06-advisory.png` | AI advisory chat |
-| `docs/screenshots/07-schemes-calendar.png` | Schemes + calendar |
-
-Until images exist:
-
-<!-- ![Dashboard](docs/screenshots/01-dashboard.png) -->
-
 ## Documentation
 
 - [`docs/INTERVIEW_NOTES.md`](docs/INTERVIEW_NOTES.md) — module-by-module flows and trade-offs
-- [`docs/RESUME_VS_IMPLEMENTATION.md`](docs/RESUME_VS_IMPLEMENTATION.md) — honest resume claims
 - [`docs/openapi.yaml`](docs/openapi.yaml) — REST contract
 - [`AGENTS.MD`](AGENTS.MD) — contributor constraints
 
