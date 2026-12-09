@@ -1,0 +1,36 @@
+# KrishiMitra backend on Render (Blueprint / IaC reference).
+# If the service was created in the Dashboard, mirror these settings there.
+services:
+  - type: web
+    name: KrishiMitra
+    runtime: node
+    rootDir: backend
+    region: oregon
+    plan: free
+    branch: main
+    buildCommand: npm install && npm run build:render
+    startCommand: npm run start:render
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NPM_CONFIG_PRODUCTION
+        value: "false"
+      - key: JWT_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: OPENWEATHER_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATA_GOV_IN_API_KEY
+        sync: false

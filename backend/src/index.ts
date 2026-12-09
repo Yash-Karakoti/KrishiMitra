@@ -8,8 +8,9 @@ async function main() {
   await connectPrismaWithRetry();
 
   const app = createApp();
-  app.listen(env.PORT, () => {
-    console.log(`KrishiMitra API listening on http://localhost:${env.PORT}`);
+  // Render (and other PaaS) require binding to 0.0.0.0, not localhost-only.
+  app.listen(env.PORT, '0.0.0.0', () => {
+    console.log(`KrishiMitra API listening on port ${env.PORT}`);
   });
 }
 
